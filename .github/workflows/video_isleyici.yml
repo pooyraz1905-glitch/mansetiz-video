@@ -1,0 +1,43 @@
+name: Video Isleyici
+
+on:
+  repository_dispatch:
+    types: [render_video]
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: FFmpeg kur
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Video ve overlay PNG indir
+        env:
+          VIDEO_URL: ${{ github.event.client_payload.video_url }}
+          OVERLAY_URL: ${{ github.event.client_payload.overlay_url }}
+        run: |
+          curl -L -sS -A "Mozilla/5.0" "$VIDEO_URL" -o input.mp4
+          curl -L -sS -A "Mozilla/5.0" "$OVERLAY_URL" -o overlay.png
+
+      - name: 1080x1920 Reels düzeninde birleştir (Bulanık arka plan + Overlay)
+        run: |
+          ffmpeg -y -i input.mp4 -i overlay.png -filter_complex "\
+          [0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,eq=brightness=-0.18[bg]; \
+          [0:v]scale=1080:1150:force_original_aspect_ratio=decrease[fg]; \
+          [bg][fg]overlay=(W-w)/2:260[vid]; \
+          [vid][1:v]overlay=0:0[out]" \
+          -map "[out]" -map 0:a? \
+          -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p \
+          -c:a aac -b:a 128k -movflags +faststart \
+          -t 60 output.mp4
+
+      - name: İşlenmiş videoyu sunucuya geri gönder
+        env:
+          CALLBACK_URL: ${{ github.event.client_payload.callback_url }}
+          CALLBACK_SECRET: ${{ github.event.client_payload.callback_secret }}
+          JOB_ID: ${{ github.event.client_payload.job_id }}
+        run: |
+          curl -X POST "$CALLBACK_URL" \
+            -F "secret=$CALLBACK_SECRET" \
+            -F "job_id=$JOB_ID" \
+            -F "video=@output.mp4"
