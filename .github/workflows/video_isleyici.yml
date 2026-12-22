@@ -9,7 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: FFmpeg ve jq kur
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg file jq
+        timeout-minutes: 3
+        run: |
+          sudo apt-get update -o Acquire::http::Timeout=15 -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends ffmpeg file jq -o Acquire::http::Timeout=15 -o Acquire::Retries=3
 
       - name: Medya ve overlay PNG indir ve dogrula
         env:
