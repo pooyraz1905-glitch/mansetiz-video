@@ -8,10 +8,8 @@ jobs:
   render:
     runs-on: ubuntu-latest
     steps:
-      - name: FFmpeg ve Edge-TTS kur
-        run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg file jq
-          pip install --quiet edge-tts
+      - name: FFmpeg ve jq kur
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg file jq
 
       - name: Medya ve overlay PNG indir ve dogrula
         env:
@@ -110,6 +108,7 @@ jobs:
 
           # 3) EDGE TTS (Sinirsiz son yedek)
           if [ "$OK" -eq 0 ]; then
+            pip install --quiet edge-tts
             edge-tts --voice tr-TR-AhmetNeural --text "$SES_METNI" --write-media voice.mp3
             echo "3/3 Edge TTS yedek seslendirme tamamlandi."
           fi
