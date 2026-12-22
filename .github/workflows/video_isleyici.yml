@@ -118,12 +118,25 @@ jobs:
           IS_IMAGE: ${{ github.event.client_payload.is_image }}
         run: |
           if [ "$IS_IMAGE" = "1" ]; then
+            MIME=$(file -b --mime-type input_media)
+            echo "Indirilen dosya MIME tipi: $MIME"
+            case "$MIME" in
+              image/jpeg) EXT="jpg" ;;
+              image/png)  EXT="png" ;;
+              image/webp) EXT="webp" ;;
+              *)
+                echo "HATA: Gecerli bir gorsel degil ($MIME)"
+                exit 1
+                ;;
+            esac
+            cp input_media "input_img.${EXT}"
+
             if [ -s voice.mp3 ]; then
               DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 voice.mp3 | awk '{print int($1)+1}')
               [ "$DUR" -lt 6 ] && DUR=6
               [ "$DUR" -gt 60 ] && DUR=60
               FRAMES=$((DUR * 30))
-              ffmpeg -y -f image2 -loop 1 -t "$DUR" -i input_media -i overlay.png -i voice.mp3 -filter_complex "\
+              ffmpeg -y -loop 1 -t "$DUR" -i "input_img.${EXT}" -i overlay.png -i voice.mp3 -filter_complex "\
               [0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,eq=brightness=-0.18[bg]; \
               [0:v]scale=1080:1150:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.001,1.12)':d=${FRAMES}:s=1080x1150:fps=30[fg]; \
               [bg][fg]overlay=(W-w)/2:(H-h)/2[vid]; \
@@ -132,7 +145,7 @@ jobs:
               -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p \
               -c:a aac -b:a 128k -movflags +faststart output.mp4
             else
-              ffmpeg -y -f image2 -loop 1 -t 9 -i input_media -i overlay.png -filter_complex "\
+              ffmpeg -y -loop 1 -t 9 -i "input_img.${EXT}" -i overlay.png -filter_complex "\
               [0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,eq=brightness=-0.18[bg]; \
               [0:v]scale=1080:1150:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.0012,1.12)':d=270:s=1080x1150:fps=30[fg]; \
               [bg][fg]overlay=(W-w)/2:(H-h)/2[vid]; \
