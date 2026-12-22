@@ -37,7 +37,7 @@ jobs:
             exit 1
           fi
 
-      - name: Seslendirme uret (Google Cloud TTS -> Gemini TTS -> Edge TTS)
+      - name: Seslendirme uret (Gemini TTS -> Google Cloud TTS -> Edge TTS)
         env:
           SES_METNI: ${{ github.event.client_payload.ses_metni }}
           GCLOUD_TTS_KEY: ${{ secrets.GCLOUD_TTS_KEY }}
@@ -50,31 +50,8 @@ jobs:
 
           OK=0
 
-          # 1) GOOGLE CLOUD TTS (Chirp 3 HD - Aylik 1M karakter ucretsiz)
-          if [ -n "$GCLOUD_TTS_KEY" ]; then
-            JSON_BODY=$(jq -n --arg text "$SES_METNI" '{
-              input: {text: $text},
-              voice: {languageCode: "tr-TR", name: "tr-TR-Chirp3-HD-Charon"},
-              audioConfig: {audioEncoding: "MP3", speakingRate: 1.0}
-            }')
-            HTTP_TTS=$(curl -sS -w "%{http_code}" -o tts_cloud.json \
-              -X POST "https://texttospeech.googleapis.com/v1/text:synthesize?key=$GCLOUD_TTS_KEY" \
-              -H "Content-Type: application/json" \
-              -d "$JSON_BODY")
-
-            if [ "$HTTP_TTS" -eq 200 ]; then
-              jq -r '.audioContent // empty' tts_cloud.json | base64 -d > voice.mp3
-              if [ -s voice.mp3 ]; then
-                echo "1/3 Google Cloud TTS basarili (Chirp 3 HD)."
-                OK=1
-              fi
-            else
-              echo "Google Cloud TTS basarisiz (HTTP $HTTP_TTS), Gemini TTS deneniyor..."
-            fi
-          fi
-
-          # 2) GEMINI TTS (Gunde 10 istek limiti - Yedek)
-          if [ "$OK" -eq 0 ] && [ -n "$GEMINI_API_KEY" ]; then
+          # 1) GEMINI TTS (Gunde 10 istek limiti - Ana motor)
+          if [ -n "$GEMINI_API_KEY" ]; then
             GEM_BODY=$(jq -n --arg text "$SES_METNI" '{
               contents: [{parts: [{text: $text}]}],
               generationConfig: {
@@ -97,12 +74,35 @@ jobs:
                 ffmpeg -y -f s16le -ar 24000 -ac 1 -i voice.pcm -c:a libmp3lame -b:a 128k voice.mp3
                 rm -f voice.pcm
                 if [ -s voice.mp3 ]; then
-                  echo "2/3 Gemini TTS basarili (gemini-3.8-flash-lite-tts)."
+                  echo "1/3 Gemini TTS basarili (gemini-3.8-flash-lite-tts)."
                   OK=1
                 fi
               fi
             else
-              echo "Gemini TTS basarisiz (HTTP $HTTP_GEM), Edge TTS yedegine geciliyor..."
+              echo "Gemini TTS basarisiz (HTTP $HTTP_GEM), Google Cloud TTS deneniyor..."
+            fi
+          fi
+
+          # 2) GOOGLE CLOUD TTS (Chirp 3 HD - Aylik 1M karakter ucretsiz - Yedek)
+          if [ "$OK" -eq 0 ] && [ -n "$GCLOUD_TTS_KEY" ]; then
+            JSON_BODY=$(jq -n --arg text "$SES_METNI" '{
+              input: {text: $text},
+              voice: {languageCode: "tr-TR", name: "tr-TR-Chirp3-HD-Charon"},
+              audioConfig: {audioEncoding: "MP3", speakingRate: 1.0}
+            }')
+            HTTP_TTS=$(curl -sS -w "%{http_code}" -o tts_cloud.json \
+              -X POST "https://texttospeech.googleapis.com/v1/text:synthesize?key=$GCLOUD_TTS_KEY" \
+              -H "Content-Type: application/json" \
+              -d "$JSON_BODY")
+
+            if [ "$HTTP_TTS" -eq 200 ]; then
+              jq -r '.audioContent // empty' tts_cloud.json | base64 -d > voice.mp3
+              if [ -s voice.mp3 ]; then
+                echo "2/3 Google Cloud TTS basarili (Chirp 3 HD)."
+                OK=1
+              fi
+            else
+              echo "Google Cloud TTS basarisiz (HTTP $HTTP_TTS), Edge TTS yedegine geciliyor..."
             fi
           fi
 
