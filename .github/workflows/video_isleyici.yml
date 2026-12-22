@@ -124,12 +124,18 @@ jobs:
               image/jpeg) EXT="jpg" ;;
               image/png)  EXT="png" ;;
               image/webp) EXT="webp" ;;
+              image/avif) EXT="avif" ;;
+              image/gif)  EXT="gif" ;;
               *)
                 echo "HATA: Gecerli bir gorsel degil ($MIME)"
                 exit 1
                 ;;
             esac
             cp input_media "input_img.${EXT}"
+            if [ "$EXT" = "avif" ] || [ "$EXT" = "gif" ]; then
+              ffmpeg -y -i "input_img.${EXT}" -frames:v 1 -q:v 2 input_img.jpg
+              EXT="jpg"
+            fi
 
             if [ -s voice.mp3 ]; then
               DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 voice.mp3 | awk '{print int($1)+1}')
